@@ -2,6 +2,8 @@
 # One-shot Google Maps scrape: create job -> poll -> download -> summarize.
 # Usage:   ./scripts/scrape.sh "<keyword>" <lat> <lon> [depth]
 # Example: ./scripts/scrape.sh "coffee shops in Austin TX" 30.2672 -97.7431 5
+# Results language: Arabic when the keyword is written in Arabic, otherwise English.
+#          Force one with SCRAPER_LANG, e.g.  SCRAPER_LANG=en ./scripts/scrape.sh "مطاعم في الرياض" 24.7136 46.6753
 set -euo pipefail
 
 BASE="${SCRAPER_BASE_URL:-http://localhost:8080}"
@@ -25,6 +27,25 @@ if ! [[ $DEPTH =~ $INT_RE ]]; then
   echo "✗ depth must be a positive whole number (got: '$DEPTH')." >&2; exit 1
 fi
 
+# True when the text contains Arabic letters (U+0600–U+06FF). In UTF-8 those are exactly the
+# characters whose first byte is 0xD8–0xDB, so a byte-wise match works on any bash and any OS.
+has_arabic() {
+  local LC_ALL=C
+  case "$1" in *$'\xd8'*|*$'\xd9'*|*$'\xda'*|*$'\xdb'*) return 0 ;; esac
+  return 1
+}
+
+# Language of the results: SCRAPER_LANG if set (same variable scrape.py and the dashboard read),
+# otherwise "ar" for an Arabic keyword and "en" for anything else. It goes into the JSON body,
+# so only a plain language code is accepted.
+LANG_RE='^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$'
+JOB_LANG="${SCRAPER_LANG:-auto}"
+if [ "$JOB_LANG" = auto ]; then
+  if has_arabic "$KEYWORD"; then JOB_LANG=ar; else JOB_LANG=en; fi
+elif ! [[ $JOB_LANG =~ $LANG_RE ]]; then
+  echo "✗ SCRAPER_LANG must be a language code such as ar or en (got: '$JOB_LANG')." >&2; exit 1
+fi
+
 # Escape the keyword for use inside a JSON string (quotes, backslashes, control characters).
 json_escape() {
   local s=$1
@@ -42,10 +63,10 @@ if ! curl -s -m 5 "${AUTH[@]}" "$BASE/api/v1/jobs" >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "▶ Creating job: \"$KEYWORD\" @ $LAT,$LON depth=$DEPTH (email extraction ON)"
+echo "▶ Creating job: \"$KEYWORD\" @ $LAT,$LON depth=$DEPTH lang=$JOB_LANG (email extraction ON)"
 # email:true → the scraper visits each business website to pull emails (the key lead field). A bit slower.
-BODY=$(printf '{"name":"scrape-cli","keywords":["%s"],"lang":"en","zoom":15,"lat":"%s","lon":"%s","fast_mode":false,"radius":10000,"depth":%s,"email":true,"max_time":600}' \
-  "$(json_escape "$KEYWORD")" "$LAT" "$LON" "$DEPTH")
+BODY=$(printf '{"name":"scrape-cli","keywords":["%s"],"lang":"%s","zoom":15,"lat":"%s","lon":"%s","fast_mode":false,"radius":10000,"depth":%s,"email":true,"max_time":600}' \
+  "$(json_escape "$KEYWORD")" "$JOB_LANG" "$LAT" "$LON" "$DEPTH")
 RESP=$(curl -s -X POST "$BASE/api/v1/jobs" "${AUTH[@]}" -H "Content-Type: application/json" -d "$BODY" || true)
 ID=$(printf '%s' "$RESP" | grep -oE '[a-f0-9-]{36}' | head -1 || true)
 [ -n "$ID" ] || { echo "✗ Failed to create job. Scraper said: ${RESP:0:200}" >&2; exit 1; }
