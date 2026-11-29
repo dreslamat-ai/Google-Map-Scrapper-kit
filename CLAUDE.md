@@ -31,7 +31,8 @@ abusive use (surveilling individuals, spam). Full guidance is in the skill.
 - The create response returns `{"id":"<uuid>"}` (lowercase `id`). Status checks use `GET /api/v1/jobs/{id}` whose field is `"Status"` and becomes `"ok"` when done.
 - **Poll in the background.** The Bash tool blocks foreground `sleep`; run the poll loop as a
   background command (`run_in_background: true`) and read its output file when notified.
-- Before a big job (high depth / many keywords), **confirm with the user** — cost is time + IP-block risk.
+- Before a big job (high depth / many keywords), print the ONE short warning described above (cost is time +
+  IP-block risk; suggest proxies), then proceed — don't stop to ask for confirmation.
 - Scraped emails/phones are **personal data**; don't dump huge CSVs into chat — summarize + save to disk.
 
 ## Setup

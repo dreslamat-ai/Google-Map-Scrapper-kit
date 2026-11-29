@@ -101,7 +101,8 @@ identical earlier run. If you see these, **slow down** — pause, lower `depth`,
 
 **Stay safe:**
 - One job at a time; start at `depth 5` and raise only as needed.
-- Turn on `email` extraction only when you need emails (it's much slower).
+- `email` extraction is **on by default** in the scripts and visits every business website, so it's much
+  slower. Skip it when you don't need emails: `--no-email`, or untick *Extract Emails* in the dashboard.
 - Treat results as **leads to verify**, not a redistributable dataset. Don't resell raw Google data.
 - Scraped phones/emails are **personal data** → follow GDPR/CCPA/CAN-SPAM if you store or contact them.
 
@@ -124,15 +125,20 @@ For reference, upstream measures ~120 places/min at `-c 8 -depth 1`.
 google-maps-scraper-kit/
 ├── README.md            ← you are here
 ├── SETUP.md             ← detailed, copy-paste setup (start here)
+├── RUN_README.md        ← short run guide for the web dashboard
 ├── CLAUDE.md            ← auto-loaded instructions for Claude Code
 ├── CREDITS.md           ← attribution to the upstream author (gosom)
 ├── LICENSE              ← MIT (this kit)
 ├── docker-compose.yml   ← runs the scraper locally on :8080
+├── Dockerfile           ← official image + pre-installed Playwright driver & Chromium
 ├── .env.example         ← config template
 ├── .gitignore
 ├── scripts/
 │   ├── scrape.sh        ← one-shot bash scraper (single keyword)
-│   └── scrape.py        ← Python scraper: single, batch, + auto-geocoding (stdlib only)
+│   ├── scrape.py        ← Python scraper: single, batch, + auto-geocoding (stdlib only)
+│   ├── easy_scrape.py   ← simplest CLI: niche + location + number of leads
+│   ├── gui_server.py    ← local web dashboard on http://localhost:3000 (see RUN_README.md)
+│   └── gui.html         ← the dashboard page served by gui_server.py
 ├── examples/
 │   ├── queries.example.json   ← reference job body + coordinate cheatsheet
 │   └── queries.example.txt    ← batch keyword list (one per line)
