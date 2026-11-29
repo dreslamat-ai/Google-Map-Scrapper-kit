@@ -569,6 +569,269 @@
 </head>
 <body>
 
+    <!-- ============================================================================================
+         Arabic / right-to-left layer (self-contained; delete this block to get the English-only page).
+         It leaves the English markup and scripts untouched and translates the visible UI text at
+         runtime: the English text is the lookup key (see AR below), so a string with no entry simply
+         stays in English. Scraped data is never translated. The choice is remembered per browser,
+         and the button in the header switches between Arabic and English.
+         ============================================================================================ -->
+    <style>
+        html[dir="rtl"] {
+            --font-main: 'IBM Plex Sans Arabic', 'Inter', 'Segoe UI', Tahoma, sans-serif;
+            --font-head: 'IBM Plex Sans Arabic', 'Outfit', 'Segoe UI', Tahoma, sans-serif;
+        }
+        /* Letter-spacing breaks the joins between Arabic letters. */
+        html[dir="rtl"] body, html[dir="rtl"] body * { letter-spacing: 0 !important; }
+        /* The page's few physical left/right rules, mirrored. Flex and grid flip by themselves. */
+        html[dir="rtl"] .input-wrapper i { left: auto; right: 1rem; }
+        html[dir="rtl"] .form-control { padding-left: 1rem; padding-right: 2.75rem; text-align: right; unicode-bidi: plaintext; }
+        html[dir="rtl"] table, html[dir="rtl"] th, html[dir="rtl"] td { text-align: right; }
+        html[dir="rtl"] th { white-space: nowrap; }
+        /* Each cell orders its own text: Arabic names right-to-left, phones / URLs / emails left-to-right. */
+        html[dir="rtl"] td { unicode-bidi: plaintext; }
+        html[dir="rtl"] .rating-star { margin-right: 0; margin-left: 0.25rem; }
+        /* Phone numbers, emails and links always read left-to-right ("+966 11 …", not "… 11 966+"). */
+        html[dir="rtl"] #table-body .badge-success,
+        html[dir="rtl"] #table-body a { direction: ltr; unicode-bidi: isolate; }
+
+        /* Both languages: let the results column shrink to the space it has. Without this the wide
+           (nowrap) table stretches the column past the page edge once results load — clipped on the
+           right in English, and pushing the form off-screen in Arabic. The table scrolls instead. */
+        .main-grid > * { min-width: 0; }
+
+        .header-actions { display: flex; align-items: center; gap: 0.75rem; }
+        .lang-toggle {
+            background: transparent;
+            border: 1px solid var(--border-color);
+            border-radius: 0.5rem;
+            padding: 0.45rem 0.85rem;
+            color: var(--text-secondary);
+            font-family: var(--font-main);
+            font-size: 0.825rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: color var(--transition-speed), border-color var(--transition-speed);
+        }
+        .lang-toggle:hover, .lang-toggle:focus-visible { color: var(--text-primary); border-color: var(--primary); outline: none; }
+    </style>
+    <script>
+        (function () {
+            'use strict';
+
+            // English UI text -> Arabic. Keys are matched after trimming and collapsing whitespace.
+            const AR = {
+                'Crea Leads — Google Maps Scraper Dashboard': 'Crea Leads — لوحة استخراج بيانات خرائط جوجل',
+                'Map Scraper Engine': 'محرك استخراج بيانات الخرائط',
+                'Docker API Connected': 'واجهة Docker متصلة',
+                'Scrape Setup': 'إعداد البحث',
+                'Business Niche / Category': 'نوع النشاط / التصنيف',
+                'e.g. dental clinics, gyms, cafes': 'مثال: عيادات أسنان، صالات رياضية، مقاهي',
+                'Location (City, State / Country)': 'الموقع (المدينة، المنطقة / الدولة)',
+                'e.g. Miami, FL or Austin, TX': 'مثال: الرياض أو القاهرة',
+                'Leads Scrape Limit': 'عدد العملاء المطلوب',
+                'Extract Emails (Slower)': 'استخراج الإيميلات (أبطأ)',
+                'Start Scraping Leads': 'ابدأ استخراج العملاء',
+                'Scraping Leads...': 'جارٍ الاستخراج...',
+                'Geocoding Location': 'تحديد إحداثيات الموقع',
+                'Submitting Container Job': 'إرسال المهمة إلى المحرك',
+                'Scraping Google Maps': 'استخراج البيانات من خرائط جوجل',
+                'Finalized & Complete': 'اكتملت العملية',
+                'Total Leads': 'إجمالي العملاء',
+                'With Phone': 'لديهم هاتف',
+                'With Website': 'لديهم موقع',
+                'With Email': 'لديهم إيميل',
+                'Search in results...': 'ابحث في النتائج...',
+                'Export CSV': 'تصدير CSV',
+                'Export JSON': 'تصدير JSON',
+                'Business Name': 'اسم النشاط',
+                'Phone Number': 'رقم الهاتف',
+                'Emails': 'الإيميل',
+                'Website': 'الموقع الإلكتروني',
+                'Category': 'التصنيف',
+                'Rating': 'التقييم',
+                'Reviews': 'المراجعات',
+                'Address': 'العنوان',
+                'No Leads Scraped Yet': 'لا توجد نتائج بعد',
+                'Fill out the parameters on the left and start scraping to extract leads.': 'أدخل بيانات البحث في النموذج ثم ابدأ الاستخراج.',
+                'No Leads Found': 'لم يُعثر على نتائج',
+                "Make sure the niche and location are correct. If this was your very first run, the container was busy initializing browser drivers and timed out. Please click 'Start Scraping Leads' again to retry now!":
+                    'تأكد من صحة النشاط والموقع. إذا كانت هذه أول عملية، فربما كان المحرك مشغولًا بتهيئة المتصفح وانتهت المهلة. اضغط «ابدأ استخراج العملاء» للمحاولة مرة أخرى.',
+                'No Phone': 'لا يوجد هاتف',
+                'No Email': 'لا يوجد إيميل',
+                'No Website': 'لا يوجد موقع',
+                'Unknown': 'غير معروف',
+                // Messages shown with alert()
+                'Scrape job failed on the scraper container. Your IP might be rate-limited by Google.':
+                    'فشلت المهمة في المحرك. قد يكون عنوان IP لديك مقيّدًا مؤقتًا من جوجل.',
+                'Timed out waiting for the scrape job. It may still be running in the scraper container.':
+                    'انتهت مهلة انتظار المهمة. قد تكون ما زالت تعمل داخل المحرك.',
+                'Business niche and Location are required': 'النشاط والموقع مطلوبان',
+                'Server error': 'خطأ في الخادم',
+                'Dashboard server error': 'خطأ في خادم اللوحة',
+                'Failed to fetch': 'تعذّر الاتصال بخادم اللوحة',
+                'Not found': 'غير موجود',
+                'Missing or oversized request body': 'الطلب فارغ أو أكبر من المسموح',
+            };
+            // Messages built as "fixed prefix + detail (+ fixed suffix)".
+            const AR_PATTERNS = [
+                { prefix: 'Scrape initiation failed: ', ar: 'تعذّر بدء الاستخراج: ' },
+                { prefix: 'Error checking status: ', ar: 'خطأ أثناء متابعة المهمة: ',
+                  suffix: '. Is the scraper container still running?', arSuffix: '. هل حاوية المحرك ما زالت تعمل؟' },
+                { prefix: 'Could not geocode location: ', ar: 'تعذّر تحديد إحداثيات الموقع: ' },
+                { prefix: 'Forbidden: open the dashboard at ', ar: 'الطلب مرفوض: افتح اللوحة من ' },
+            ];
+            const ATTRIBUTES = ['placeholder'];
+            const STORAGE_KEY = 'dashboard-lang';
+
+            function readStoredLang() {
+                try { return window.localStorage.getItem(STORAGE_KEY); } catch (e) { return null; }
+            }
+            function storeLang(value) {
+                try { window.localStorage.setItem(STORAGE_KEY, value); } catch (e) { /* private mode: not remembered */ }
+            }
+
+            let lang = readStoredLang() === 'en' ? 'en' : 'ar';   // Arabic unless the user picked English
+            const records = new WeakMap();                         // text node -> { src, out }
+
+            const normalize = (s) => String(s).replace(/\s+/g, ' ').trim();
+
+            // Translate a whole string (used for alert() messages and attributes).
+            function translate(text) {
+                if (lang !== 'ar') return text;
+                const key = normalize(text);
+                if (Object.prototype.hasOwnProperty.call(AR, key)) return AR[key];
+                for (const p of AR_PATTERNS) {
+                    if (!key.startsWith(p.prefix)) continue;
+                    let detail = key.slice(p.prefix.length);
+                    let tail = '';
+                    if (p.suffix && detail.endsWith(p.suffix)) {
+                        detail = detail.slice(0, -p.suffix.length);
+                        tail = p.arSuffix;
+                    }
+                    return p.ar + translate(detail) + tail;
+                }
+                return text;
+            }
+
+            // Scraped values must stay exactly as scraped: inside the results table only the
+            // "No Phone / No Email / No Website" badges and the "Unknown" name fallback are UI text.
+            function isUiText(node) {
+                const el = node.parentElement;
+                if (!el || el.closest('script, style, textarea')) return false;
+                if (!el.closest('#table-body')) return true;
+                if (el.closest('.badge-muted')) return true;
+                return el.classList.contains('lead-title-cell') && normalize(node.nodeValue) === 'Unknown';
+            }
+
+            function applyToTextNode(node) {
+                const value = node.nodeValue;
+                let rec = records.get(node);
+                if (rec && value !== rec.out && value !== rec.src) rec = null;   // the page wrote new text
+                if (!rec) {
+                    if (!value || !value.trim() || !isUiText(node)) return;
+                    rec = { src: value, out: value };
+                    records.set(node, rec);
+                }
+                const key = normalize(rec.src);
+                let wanted = rec.src;
+                if (lang === 'ar' && Object.prototype.hasOwnProperty.call(AR, key)) {
+                    const lead = rec.src.match(/^\s*/)[0];
+                    const trail = rec.src.match(/\s*$/)[0];
+                    wanted = lead + AR[key] + trail;
+                }
+                rec.out = wanted;
+                if (node.nodeValue !== wanted) node.nodeValue = wanted;
+            }
+
+            function applyToElement(el) {
+                for (const attr of ATTRIBUTES) {
+                    if (!el.hasAttribute || !el.hasAttribute(attr)) continue;
+                    const srcAttr = 'data-i18n-src-' + attr;
+                    if (!el.hasAttribute(srcAttr)) el.setAttribute(srcAttr, el.getAttribute(attr));
+                    const wanted = translate(el.getAttribute(srcAttr));
+                    if (el.getAttribute(attr) !== wanted) el.setAttribute(attr, wanted);
+                }
+            }
+
+            function applyTo(root) {
+                if (!root) return;
+                if (root.nodeType === Node.TEXT_NODE) { applyToTextNode(root); return; }
+                if (root.nodeType !== Node.ELEMENT_NODE) return;
+                applyToElement(root);
+                root.querySelectorAll('[placeholder]').forEach(applyToElement);
+                const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+                for (let n = walker.nextNode(); n; n = walker.nextNode()) applyToTextNode(n);
+            }
+
+            let toggleButton = null;
+            function applyLang() {
+                const root = document.documentElement;
+                root.setAttribute('lang', lang === 'ar' ? 'ar' : 'en');
+                root.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+                if (lang === 'ar' && !document.getElementById('i18n-ar-font')) {
+                    const link = document.createElement('link');
+                    link.id = 'i18n-ar-font';
+                    link.rel = 'stylesheet';
+                    link.href = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap';
+                    document.head.appendChild(link);
+                }
+                if (document.head) {
+                    const titleEl = document.querySelector('title');
+                    if (titleEl) {
+                        if (!titleEl.hasAttribute('data-i18n-src')) titleEl.setAttribute('data-i18n-src', titleEl.textContent);
+                        document.title = translate(titleEl.getAttribute('data-i18n-src'));
+                    }
+                }
+                if (document.body) applyTo(document.body);
+                if (toggleButton) {
+                    // The button names the OTHER language, written in that language.
+                    toggleButton.textContent = lang === 'ar' ? 'English' : 'العربية';
+                    toggleButton.setAttribute('lang', lang === 'ar' ? 'en' : 'ar');
+                    toggleButton.setAttribute('aria-label', lang === 'ar' ? 'Switch to English' : 'التبديل إلى العربية');
+                }
+            }
+
+            function setLang(next) {
+                lang = next === 'en' ? 'en' : 'ar';
+                storeLang(lang);
+                applyLang();
+            }
+
+            // alert() texts are built inside the page's own script; translate them on the way out.
+            const nativeAlert = window.alert.bind(window);
+            window.alert = function (message) { nativeAlert(translate(String(message))); };
+
+            // Translate text the page adds or rewrites later (button label, empty state, table badges).
+            new MutationObserver(function (mutations) {
+                for (const m of mutations) {
+                    if (m.type === 'characterData') applyTo(m.target);
+                    else m.addedNodes.forEach(applyTo);
+                }
+            }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+
+            document.addEventListener('DOMContentLoaded', function () {
+                const header = document.querySelector('header');
+                if (header) {
+                    const actions = document.createElement('div');
+                    actions.className = 'header-actions';
+                    const badge = header.querySelector('.docker-badge');
+                    toggleButton = document.createElement('button');
+                    toggleButton.type = 'button';
+                    toggleButton.className = 'lang-toggle';
+                    toggleButton.addEventListener('click', function () { setLang(lang === 'ar' ? 'en' : 'ar'); });
+                    header.appendChild(actions);
+                    if (badge) actions.appendChild(badge);
+                    actions.appendChild(toggleButton);
+                }
+                applyLang();
+            });
+
+            applyLang();   // set dir/lang before the page renders
+            window.dashboardI18n = { setLang: setLang, getLang: function () { return lang; }, translate: translate };
+        })();
+    </script>
+
     <div class="app-container">
         <!-- Top Header Navigation -->
         <header>
