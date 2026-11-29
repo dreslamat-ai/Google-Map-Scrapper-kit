@@ -846,29 +846,41 @@
                 tr.appendChild(tdName);
 
                 // Phone
+                // Scraped values are untrusted text: they are always inserted with
+                // textContent / DOM nodes, never as HTML.
                 const tdPhone = document.createElement('td');
-                if (lead.phone) {
-                    tdPhone.innerHTML = `<span class="badge badge-success"><i class="fa-solid fa-phone"></i> ${lead.phone}</span>`;
-                } else {
-                    tdPhone.innerHTML = `<span class="badge badge-muted">No Phone</span>`;
-                }
+                tdPhone.appendChild(lead.phone
+                    ? makeBadge('badge-success', 'fa-solid fa-phone', lead.phone)
+                    : makeBadge('badge-muted', null, 'No Phone'));
                 tr.appendChild(tdPhone);
 
                 // Emails
                 const tdEmail = document.createElement('td');
-                if (lead.emails) {
-                    tdEmail.innerHTML = `<span class="badge badge-success"><i class="fa-solid fa-envelope"></i> ${lead.emails.split(',')[0]}</span>`;
-                } else {
-                    tdEmail.innerHTML = `<span class="badge badge-muted">No Email</span>`;
-                }
+                tdEmail.appendChild(lead.emails
+                    ? makeBadge('badge-success', 'fa-solid fa-envelope', String(lead.emails).split(',')[0])
+                    : makeBadge('badge-muted', null, 'No Email'));
                 tr.appendChild(tdEmail);
 
                 // Website
                 const tdWeb = document.createElement('td');
-                if (lead.website) {
-                    tdWeb.innerHTML = `<a href="${lead.website}" target="_blank" style="color:var(--secondary); text-decoration:none;"><i class="fa-solid fa-link"></i> ${cleanURL(lead.website)}</a>`;
+                const href = safeHttpUrl(lead.website);
+                if (href) {
+                    const a = document.createElement('a');
+                    a.href = href;
+                    a.target = '_blank';
+                    a.rel = 'noopener noreferrer';
+                    a.style.color = 'var(--secondary)';
+                    a.style.textDecoration = 'none';
+                    const icon = document.createElement('i');
+                    icon.className = 'fa-solid fa-link';
+                    a.appendChild(icon);
+                    a.appendChild(document.createTextNode(' ' + cleanURL(href)));
+                    tdWeb.appendChild(a);
+                } else if (lead.website) {
+                    // Not an http(s) link (e.g. javascript:) -> show as plain text, not clickable
+                    tdWeb.textContent = String(lead.website);
                 } else {
-                    tdWeb.innerHTML = `<span class="badge badge-muted">No Website</span>`;
+                    tdWeb.appendChild(makeBadge('badge-muted', null, 'No Website'));
                 }
                 tr.appendChild(tdWeb);
 
@@ -880,7 +892,10 @@
                 // Rating
                 const tdRating = document.createElement('td');
                 if (lead.review_rating) {
-                    tdRating.innerHTML = `<i class="fa-solid fa-star rating-star"></i> ${lead.review_rating}`;
+                    const star = document.createElement('i');
+                    star.className = 'fa-solid fa-star rating-star';
+                    tdRating.appendChild(star);
+                    tdRating.appendChild(document.createTextNode(' ' + lead.review_rating));
                 } else {
                     tdRating.textContent = '—';
                 }
@@ -899,6 +914,32 @@
 
                 tbody.appendChild(tr);
             });
+        }
+
+        // Build <span class="badge ..."><i class="..."></i> text</span> without innerHTML.
+        function makeBadge(badgeClass, iconClass, text) {
+            const span = document.createElement('span');
+            span.className = 'badge ' + badgeClass;
+            if (iconClass) {
+                const icon = document.createElement('i');
+                icon.className = iconClass;
+                span.appendChild(icon);
+                span.appendChild(document.createTextNode(' '));
+            }
+            span.appendChild(document.createTextNode(String(text)));
+            return span;
+        }
+
+        // Return a normalized http(s) URL, or null for anything else (javascript:, data:, garbage).
+        function safeHttpUrl(value) {
+            if (!value) return null;
+            const raw = String(value).trim();
+            try {
+                const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : 'http://' + raw);
+                return (u.protocol === 'http:' || u.protocol === 'https:') ? u.href : null;
+            } catch (e) {
+                return null;
+            }
         }
 
         function filterTable() {
