@@ -741,7 +741,7 @@
         function startScrape() {
             const niche = document.getElementById('input-niche').value;
             const location = document.getElementById('input-location').value;
-            const limit = parseInt(document.getElementById('input-limit').value);
+            const limit = parseInt(document.getElementById('input-limit').value, 10) || 50;
             const extractEmails = document.getElementById('input-emails').checked;
 
             // Reset UI States
@@ -785,34 +785,54 @@
             });
         }
 
+        // Stop polling after the longest job the server can create (1h with emails) plus a margin,
+        // and after a few failed status checks in a row (e.g. the scraper container was stopped).
+        const MAX_POLL_MS = 65 * 60 * 1000;
+        const MAX_POLL_ERRORS = 3;
+
         function pollJobStatus(jobId, limit) {
-            let attempt = 0;
+            const startedAt = Date.now();
+            let consecutiveErrors = 0;
+            const stop = (message) => {
+                clearInterval(pollingInterval);
+                pollingInterval = null;
+                if (message) alert(message);
+                resetUISubmitState();
+            };
+
+            if (pollingInterval) clearInterval(pollingInterval);
             pollingInterval = setInterval(() => {
-                attempt++;
+                if (Date.now() - startedAt > MAX_POLL_MS) {
+                    stop('Timed out waiting for the scrape job. It may still be running in the scraper container.');
+                    return;
+                }
                 fetch(`/api/status/${jobId}?limit=${limit}`)
-                .then(res => res.json())
-                .then(data => {
+                .then(res => res.json().catch(() => ({})).then(data => ({ httpOk: res.ok, data })))
+                .then(({ httpOk, data }) => {
+                    // A 4xx/5xx or an {error} body is a failed check, not "still working".
+                    if (!httpOk || data.error) {
+                        throw new Error(data.error || 'Dashboard server error');
+                    }
+                    consecutiveErrors = 0;
                     if (data.status === 'ok') {
-                        clearInterval(pollingInterval);
                         setStepState('step-scraping', 'completed');
                         setStepState('step-finished', 'completed');
                         setProgressBar(100);
-                        
+
                         allLeads = data.results || [];
                         renderLeads(allLeads);
                         updateStats(allLeads);
-                        resetUISubmitState();
+                        stop();
                     } else if (data.status === 'failed') {
-                        clearInterval(pollingInterval);
-                        alert('Scrape job failed on the scraper container. Your IP might be rate-limited by Google.');
-                        resetUISubmitState();
+                        stop('Scrape job failed on the scraper container. Your IP might be rate-limited by Google.');
                     }
-                    // Keep working
+                    // Otherwise: still working, keep polling.
                 })
                 .catch(err => {
-                    clearInterval(pollingInterval);
-                    alert('Error checking status: ' + err.message);
-                    resetUISubmitState();
+                    consecutiveErrors++;
+                    if (consecutiveErrors >= MAX_POLL_ERRORS) {
+                        stop('Error checking status: ' + err.message + '. Is the scraper container still running?');
+                    }
                 });
             }, 6000);
         }
