@@ -204,5 +204,8 @@ The full rules live in the skill, but the essentials:
 - **Formula-safe CSVs.** A scraped value that a spreadsheet would run as a formula (starts with `=`, `+`, `-`
   or `@`) is saved with a leading apostrophe. Phone numbers such as `+966 11 000 0000` are left unchanged.
   Use `--json` if you need the exact raw values.
-- `scripts/scrape.sh` keeps Arabic keywords in the output file name, but still requests English results —
-  use `scripts/scrape.py` when you want Arabic ones.
+- `scripts/scrape.sh` follows the same rule (Arabic keyword → Arabic results, `SCRAPER_LANG` to force a
+  language) and keeps Arabic keywords in the output file name:
+  ```bash
+  ./scripts/scrape.sh "مطاعم في الرياض" 24.7136 46.6753 5
+  ```
