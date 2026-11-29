@@ -41,7 +41,11 @@ for i in $(seq 1 60); do
 done
 [ "$S" = ok ] || { echo; echo "✗ Timed out waiting for job." >&2; exit 1; }
 
-OUT="results-$(echo "$KEYWORD" | tr ' /' '__' | tr -cd 'A-Za-z0-9_-').csv"
+# File name from the keyword: spaces and slashes become "_", only characters that are unsafe in
+# file names are dropped — so non-Latin keywords (Arabic etc.) keep a readable, distinct name.
+NAME="$(printf '%s' "$KEYWORD" | tr ' /' '__' | tr -d '\\:*?"<>|\n\r\t')"
+[ -n "$NAME" ] || NAME="${ID:0:8}"
+OUT="results-$NAME.csv"
 RAW="$(mktemp)"
 echo "▶ Downloading…"
 curl -s "${AUTH[@]}" "$BASE/api/v1/jobs/$ID/download" -o "$RAW"
@@ -49,14 +53,25 @@ curl -s "${AUTH[@]}" "$BASE/api/v1/jobs/$ID/download" -o "$RAW"
 # Trim the raw 34-column dump down to money-useful LEAD fields only (drops geo coords, IDs, hours, images…).
 if command -v python3 >/dev/null 2>&1; then
   python3 - "$RAW" "$OUT" <<'PY'
-import csv, sys
+import csv, re, sys
+for _s in (sys.stdout, sys.stderr):      # print UTF-8 whatever the console code page is
+    try: _s.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError): pass
 LEAD = ["title", "phone", "emails", "website", "category", "address", "review_rating", "review_count"]
-with open(sys.argv[1], newline='') as f:
+def csv_safe(v):
+    # Scraped text a spreadsheet would run as a formula gets a leading apostrophe;
+    # plain numbers / phone numbers ("+20 100 …") are left as they are. Same rule as leadutil.py.
+    s = "" if v is None else str(v)
+    if s.startswith(("=", "+", "-", "@", "\t", "\r")) and not re.match(r"^[+\-]?[\d\s().\-]+$", s):
+        return "'" + s
+    return s
+with open(sys.argv[1], newline='', encoding="utf-8-sig") as f:
     rows = list(csv.DictReader(f))
-with open(sys.argv[2], "w", newline='') as f:
+# utf-8-sig = UTF-8 with a BOM, so Excel shows Arabic (and other non-Latin) text correctly.
+with open(sys.argv[2], "w", newline='', encoding="utf-8-sig") as f:
     w = csv.DictWriter(f, fieldnames=LEAD); w.writeheader()
     for r in rows:
-        w.writerow({k: r.get(k, "") for k in LEAD})
+        w.writerow({k: csv_safe(r.get(k, "")) for k in LEAD})
 print(f"✓ Done — {len(rows)} leads saved to {sys.argv[2]}")
 print("  (name, phone, email, website, category, address, rating, reviews)\n")
 print("Preview (name | phone | email | website):")

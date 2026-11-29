@@ -565,6 +565,12 @@
                 max-width: 100%;
             }
         }
+
+        /* Results and inputs can be Arabic, English or mixed: let each cell / field order its
+           own text by its first strong character instead of forcing left-to-right. */
+        td, .form-control {
+            unicode-bidi: plaintext;
+        }
     </style>
 </head>
 <body>
@@ -1261,23 +1267,31 @@
                 link.download = `${filename}.json`;
                 link.click();
             } else if (format === 'csv') {
-                const headers = ['title', 'phone', 'emails', 'website', 'category', 'address', 'review_rating', 'review_count'];
-                let csvRows = [headers.join(',')];
-                
-                allLeads.forEach(lead => {
-                    const values = headers.map(header => {
-                        const val = (lead[header] || '').replace(/"/g, '""');
-                        return `"${val}"`;
-                    });
-                    csvRows.push(values.join(','));
-                });
-
-                const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+                const blob = new Blob([buildCsv(allLeads)], { type: 'text/csv;charset=utf-8;' });
                 const link = document.createElement('a');
                 link.href = URL.createObjectURL(blob);
                 link.download = `${filename}.csv`;
                 link.click();
             }
+        }
+
+        const CSV_HEADERS = ['title', 'phone', 'emails', 'website', 'category', 'address', 'review_rating', 'review_count'];
+
+        // One CSV cell. Scraped text that a spreadsheet would run as a formula (= + - @ at the
+        // start) gets a leading apostrophe; plain numbers / phone numbers are left as they are.
+        function csvCell(value) {
+            let s = (value === null || value === undefined) ? '' : String(value);
+            if (/^[=+\-@\t\r]/.test(s) && !/^[+\-]?[\d\s().\-]+$/.test(s)) {
+                s = "'" + s;
+            }
+            return '"' + s.replace(/"/g, '""') + '"';
+        }
+
+        // UTF-8 BOM first so Excel shows Arabic (and other non-Latin) text correctly; CRLF rows.
+        function buildCsv(leads) {
+            const rows = [CSV_HEADERS.join(',')];
+            leads.forEach(lead => rows.push(CSV_HEADERS.map(h => csvCell(lead[h])).join(',')));
+            return '\uFEFF' + rows.join('\r\n') + '\r\n';
         }
     </script>
 </body>

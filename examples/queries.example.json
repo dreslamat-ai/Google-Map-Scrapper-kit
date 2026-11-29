@@ -19,13 +19,21 @@
     "plumbers in Phoenix AZ",
     "yoga studios in Portland OR",
     "barbershops in Brooklyn NY",
-    "wedding photographers in Nashville TN"
+    "wedding photographers in Nashville TN",
+    "مطاعم في الرياض",
+    "عيادات أسنان في القاهرة"
   ],
   "city_coordinates_cheatsheet": {
     "Austin, TX": ["30.2672", "-97.7431"],
     "Miami, FL": ["25.7617", "-80.1918"],
     "Denver, CO": ["39.7392", "-104.9903"],
     "New York, NY": ["40.7128", "-74.0060"],
-    "Los Angeles, CA": ["34.0522", "-118.2437"]
-  }
+    "Los Angeles, CA": ["34.0522", "-118.2437"],
+    "Riyadh, SA": ["24.7136", "46.6753"],
+    "Jeddah, SA": ["21.4858", "39.1925"],
+    "Cairo, EG": ["30.0444", "31.2357"],
+    "Alexandria, EG": ["31.2001", "29.9187"],
+    "Dubai, AE": ["25.2048", "55.2708"]
+  },
+  "_lang_note": "Set lang to 'ar' for Arabic results. scripts/scrape.py does this automatically when the keywords are written in Arabic (override with --lang)."
 }

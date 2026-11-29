@@ -18,6 +18,8 @@ Notes:
 import argparse, csv, io, json, os, re, sys, time, urllib.request, urllib.parse, urllib.error
 from concurrent.futures import ThreadPoolExecutor
 
+from leadutil import CSV_ENCODING, csv_safe_row, pick_lang, utf8_console
+
 BASE = os.environ.get("SCRAPER_BASE_URL", "http://localhost:8080")
 KEY = os.environ.get("SCRAPER_API_KEY", "")
 # Money-useful LEAD fields only — what you actually use to contact/qualify a lead.
@@ -58,8 +60,9 @@ def collect_keywords(a):
         kws.append(a.keyword)
     kws.extend(a.also or [])
     if a.keywords_file:
-        with open(a.keywords_file) as f:
-            kws.extend(line.strip() for line in f if line.strip() and not line.startswith("#"))
+        # utf-8-sig: read UTF-8 on every OS and tolerate the BOM that Windows editors add.
+        with open(a.keywords_file, encoding="utf-8-sig") as f:
+            kws.extend(line.strip() for line in f if line.strip() and not line.strip().startswith("#"))
     # de-dupe, keep order
     seen, out = set(), []
     for k in kws:
@@ -123,6 +126,7 @@ def enrich_socials(results, workers=8):
 
 
 def main():
+    utf8_console()
     ap = argparse.ArgumentParser(description="Scrape Google Maps business listings.")
     ap.add_argument("keyword", nargs="?", help='e.g. "coffee shops in Austin TX"')
     ap.add_argument("lat", nargs="?", help="latitude (optional if --city given)")
@@ -144,6 +148,9 @@ def main():
     ap.add_argument("--fields", help="comma-separated columns to keep (overrides the default lead set)")
     ap.add_argument("--socials", action="store_true",
                     help="also find Instagram/Facebook/LinkedIn from each website (0 LLM tokens; slower)")
+    ap.add_argument("--lang", default=os.environ.get("SCRAPER_LANG", "auto"),
+                    help="language of the results, e.g. ar or en. Default 'auto': ar when the keywords "
+                         "are written in Arabic, otherwise en (env: SCRAPER_LANG)")
     a = ap.parse_args()
 
     keywords = collect_keywords(a)
@@ -178,7 +185,7 @@ def main():
     except Exception as e:
         sys.exit(f"✗ Scraper not reachable at {BASE} — run 'docker compose up -d' first.\n  ({e})")
 
-    body = {"name": "scrape-py", "keywords": keywords, "lang": "en", "zoom": 15,
+    body = {"name": "scrape-py", "keywords": keywords, "lang": pick_lang(a.lang, keywords), "zoom": 15,
             "lat": str(lat), "lon": str(lon), "fast_mode": False, "radius": 10000,
             "depth": a.depth, "email": a.email, "max_time": a.max_time}
     print(f"▶ Creating job: {len(keywords)} keyword(s) @ {lat},{lon} depth={a.depth} email={a.email}")
@@ -231,13 +238,14 @@ def main():
     as_json = a.json or (a.out and a.out.lower().endswith(".json"))
     out = a.out or f"results-{job_id[:8]}.{'json' if as_json else 'csv'}"
     if as_json:
-        with open(out, "w") as f:
+        with open(out, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=2, ensure_ascii=False)
     else:
-        with open(out, "w", newline="") as f:
+        # UTF-8 with BOM so Excel shows Arabic text correctly; formula-like cells are neutralised.
+        with open(out, "w", newline="", encoding=CSV_ENCODING) as f:
             w = csv.DictWriter(f, fieldnames=fields)
             w.writeheader()
-            w.writerows(results)
+            w.writerows(csv_safe_row(r) for r in results)
     print(f"  saved → {out}")
     for r in results[:5]:
         tail = f" | IG:{r.get('instagram','') or '—'}" if a.socials else f" | {r.get('website','')}"
