@@ -11,9 +11,10 @@ written by this kit's author — full credit goes to the original author.
 - **License:** MIT License — Copyright (c) 2023 Georgios Komninos
 - **Docker image used:** `gosom/google-maps-scraper`
 
-This kit pulls and runs the official published Docker image. It does **not** modify or redistribute the
-upstream source code — it only adds a Docker Compose setup, helper scripts, documentation, and a Claude
-skill around it. All scraping capability and field extraction come from the upstream project.
+This kit builds a thin layer on top of the official published Docker image (the `Dockerfile` pre-installs
+the Playwright driver and Chromium so jobs don't download them at runtime). It does **not** modify or
+redistribute the upstream source code — it only adds that image layer, a Docker Compose setup, helper
+scripts, a local web dashboard, documentation, and a Claude skill around it. All scraping capability and field extraction come from the upstream project.
 
 ## Upstream license (reproduced as required by MIT)
 

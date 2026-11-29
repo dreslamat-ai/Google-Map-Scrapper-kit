@@ -25,3 +25,6 @@ desktop.ini
 output/
 results/
 *.csv
+# JSON outputs hold the same scraped contact data as the CSVs
+results-*.json
+leads_*.json

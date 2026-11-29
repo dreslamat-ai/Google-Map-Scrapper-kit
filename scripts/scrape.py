@@ -25,7 +25,7 @@ KEY = os.environ.get("SCRAPER_API_KEY", "")
 # Money-useful LEAD fields only — what you actually use to contact/qualify a lead.
 # Everything else (geo coordinates, IDs, hours, images, reviews blobs…) is dropped by default.
 LEAD = ["title", "phone", "emails", "website", "category", "address", "review_rating", "review_count"]
-UA = "google-maps-scraper-kit/1.0 (https://github.com/Mahanaicoach/google-maps-scraper-kit)"
+UA = "google-maps-scraper-kit/1.0 (+https://github.com/dreslamat-ai/Google-Map-Scrapper-kit)"
 
 
 def req(method, path, body=None):
@@ -52,6 +52,16 @@ def geocode(place):
     except Exception as e:
         print(f"  (geocoding failed: {e})", file=sys.stderr)
     return None
+
+
+def place_from_keyword(keyword):
+    """'dentists in Denver CO' -> 'Denver CO' (also Arabic 'في'). Falls back to the whole keyword.
+
+    Used only when neither lat/lon nor --city was given. Geocoding the full search phrase tends to
+    match nothing or the wrong place, so prefer the part after the first 'in' / 'near' / 'في'.
+    """
+    m = re.search(r"^.*?\s(?:in|near|في)\s+(.+)$", keyword.strip(), re.I)
+    return m.group(1).strip() if m else keyword.strip()
 
 
 def collect_keywords(a):
@@ -160,7 +170,10 @@ def main():
     # Resolve coordinates: explicit lat/lon, else geocode --city, else geocode first keyword.
     lat, lon = a.lat, a.lon
     if not (lat and lon):
-        place = a.city or keywords[0]
+        place = a.city or place_from_keyword(keywords[0])
+        if not a.city:
+            print("ℹ No --city given: taking the location from the first keyword. "
+                  "Pass --city (or lat lon) if the coordinates below look wrong.")
         print(f"▶ Geocoding \"{place}\"…")
         coords = geocode(place)
         if not coords:
@@ -202,17 +215,31 @@ def main():
 
     print("▶ Polling…")
     status = None
-    for i in range(120):
-        _, raw = req("GET", f"/api/v1/jobs/{job_id}")
-        status = json.loads(raw).get("Status")
-        print(f"\r  status: {str(status):<10} (attempt {i + 1})", end="", flush=True)
+    # Wait as long as the job is allowed to run (--max-time) plus a margin, instead of a fixed
+    # 16 minutes; tolerate a few failed status checks in a row before giving up.
+    deadline = time.time() + a.max_time + 120
+    attempt = errors = 0
+    while time.time() < deadline:
+        attempt += 1
+        try:
+            _, raw = req("GET", f"/api/v1/jobs/{job_id}")
+            status = json.loads(raw).get("Status")
+            errors = 0
+        except (OSError, ValueError) as e:  # URLError/HTTPError/timeouts are OSError subclasses
+            errors += 1
+            if errors >= 5:
+                sys.exit(f"\n✗ Lost contact with the scraper ({e}). Job id: {job_id}")
+            time.sleep(8)
+            continue
+        print(f"\r  status: {str(status):<10} (attempt {attempt})", end="", flush=True)
         if status == "ok":
             print(); break
         if status == "failed":
             sys.exit("\n✗ Job failed. If this keeps happening you may be rate-limited — wait or add proxies.")
         time.sleep(8)
     else:
-        sys.exit("\n✗ Timed out.")
+        sys.exit(f"\n✗ Timed out after {a.max_time + 120}s. The job may still finish — check it with: "
+                 f"curl {BASE}/api/v1/jobs/{job_id}")
 
     _, raw = req("GET", f"/api/v1/jobs/{job_id}/download")
     rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8", "replace"))))

@@ -181,7 +181,8 @@ curl -X DELETE http://localhost:8080/api/v1/jobs/<job-id>
 The full rules live in the skill, but the essentials:
 - **Always** send `max_time` (seconds) and `lat`/`lon` (strings).
 - Start with **low `depth`** (5) and **one job at a time**. Raise only when needed.
-- Turn on **email extraction** only when you need emails — it's much slower.
+- **Email extraction** is on by default in the scripts and is much slower — pass `--no-email` (or untick it in
+  the dashboard) when you don't need emails.
 - For big jobs, add **proxies** (the scraper has built-in rotation) to avoid IP blocks.
 - Scraped **phones/emails are personal data** — comply with GDPR/CCPA/CAN-SPAM, and respect Google's ToS.
 - Never commit result files (they're git-ignored for you).

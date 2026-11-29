@@ -17,7 +17,7 @@ from leadutil import join_query, pick_lang
 PORT = 3000
 BASE = os.environ.get("SCRAPER_BASE_URL", "http://localhost:8080")
 KEY = os.environ.get("SCRAPER_API_KEY", "")
-UA = "google-maps-scraper-kit/1.0"
+UA = "google-maps-scraper-kit/1.0 (+https://github.com/dreslamat-ai/Google-Map-Scrapper-kit)"
 
 # Store lat/lon search cache
 GEO_CACHE = {}
@@ -141,10 +141,16 @@ class ScraperHandler(http.server.SimpleHTTPRequestHandler):
                 data = json.loads(post_data.decode("utf-8"))
                 niche = data.get("niche", "").strip()
                 location = data.get("location", "").strip()
-                limit = int(data.get("limit", 50))
+                try:
+                    limit = max(1, min(500, int(data.get("limit") or 50)))
+                except (TypeError, ValueError):
+                    limit = 50
 
-                extract_emails = data.get("extract_emails", True)
-                fast_mode = not extract_emails
+                extract_emails = bool(data.get("extract_emails", True))
+                # "No emails" is email=False, NOT fast_mode. Upstream fast mode is a beta that
+                # returns at most ~21 results per query with reduced fields, so tying it to the
+                # emails checkbox silently capped every no-email scrape at ~21 leads.
+                fast_mode = False
 
                 if not niche or not location:
                     self.send_response(400)
