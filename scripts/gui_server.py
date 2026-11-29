@@ -12,6 +12,8 @@ import csv
 import io
 import re
 
+from leadutil import join_query, pick_lang
+
 PORT = 3000
 BASE = os.environ.get("SCRAPER_BASE_URL", "http://localhost:8080")
 KEY = os.environ.get("SCRAPER_API_KEY", "")
@@ -167,8 +169,9 @@ class ScraperHandler(http.server.SimpleHTTPRequestHandler):
                 # Create container job
                 body = {
                     "name": "gui-scrape",
-                    "keywords": [f"{niche} in {location}"],
-                    "lang": "en",
+                    "keywords": [join_query(niche, location)],
+                    # Arabic search -> Arabic results; override with SCRAPER_LANG=ar|en|...
+                    "lang": pick_lang(os.environ.get("SCRAPER_LANG"), [niche, location]),
                     "zoom": 15,
                     "lat": lat,
                     "lon": lon,

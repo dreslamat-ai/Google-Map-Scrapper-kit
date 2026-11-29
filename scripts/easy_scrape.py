@@ -18,6 +18,8 @@ import urllib.request
 import urllib.parse
 import urllib.error
 
+from leadutil import CSV_ENCODING, csv_safe_row, join_query, pick_lang, utf8_console
+
 BASE = os.environ.get("SCRAPER_BASE_URL", "http://localhost:8080")
 KEY = os.environ.get("SCRAPER_API_KEY", "")
 UA = "google-maps-scraper-kit/1.0 (https://github.com/Mahanaicoach/google-maps-scraper-kit)"
@@ -51,6 +53,7 @@ def geocode(place):
 
 
 def main():
+    utf8_console()
     ap = argparse.ArgumentParser(description="Easy Google Maps Scraper")
     ap.add_argument("niche", help="Type of business (e.g. dentists, cafes, plumbers)")
     ap.add_argument("location", help="City and State/Country (e.g. 'Austin, TX', 'London')")
@@ -74,7 +77,7 @@ def main():
 
     # 2. Estimate required depth (approx. 20 results per scroll/depth unit)
     depth = max(1, (leads_wanted + 19) // 20)
-    query = f"{niche} in {location}"
+    query = join_query(niche, location)  # "… in …", or "… في …" for Arabic input
 
     # 3. Check scraper health
     try:
@@ -86,7 +89,7 @@ def main():
     body = {
         "name": "easy-scrape",
         "keywords": [query],
-        "lang": "en",
+        "lang": pick_lang(os.environ.get("SCRAPER_LANG"), [niche, location]),
         "zoom": 15,
         "lat": lat,
         "lon": lon,
@@ -136,10 +139,11 @@ def main():
     safe_loc = "".join(c if c.isalnum() else "_" for c in location.lower())
     filename = f"leads_{safe_niche}_{safe_loc}.csv"
     
-    with open(filename, "w", newline="", encoding="utf-8") as f:
+    # UTF-8 with BOM so Excel shows Arabic text correctly; formula-like cells are neutralised.
+    with open(filename, "w", newline="", encoding=CSV_ENCODING) as f:
         w = csv.DictWriter(f, fieldnames=LEAD_FIELDS)
         w.writeheader()
-        w.writerows(results)
+        w.writerows(csv_safe_row(r) for r in results)
 
     print(f"✓ Success! Retrieved {len(results)} leads.")
     print(f"  Saved to file → {filename}")
