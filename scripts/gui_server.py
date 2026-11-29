@@ -48,20 +48,61 @@ def geocode(place):
         print(f"Geocoding failed for {place}: {e}", file=sys.stderr)
     return None
 
-class ScraperHandler(http.server.SimpleHTTPRequestHandler):
+# This dashboard is a local, single-user tool, so only its own page may talk to it:
+#  - the Host header must be this server on localhost (stops DNS-rebinding attacks);
+#  - if the browser sends Origin / Sec-Fetch-Site, the request must come from this page
+#    (stops other websites from starting scrape jobs or reading results).
+# No CORS headers are sent, and nothing but the routes below is served (no static files).
+ALLOWED_HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
+ALLOWED_ORIGINS = {f"http://{h}" for h in ALLOWED_HOSTS}
+MAX_BODY_BYTES = 16 * 1024
+MAX_LIMIT = 500
+
+
+def clamp_limit(value, default=50):
+    try:
+        return max(1, min(MAX_LIMIT, int(value)))
+    except (TypeError, ValueError):
+        return default
+
+
+class ScraperHandler(http.server.BaseHTTPRequestHandler):
     def end_headers(self):
-        # Allow cross-origin just in case, and prevent browser caching during dev
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
         self.send_header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+        self.send_header('X-Content-Type-Options', 'nosniff')
         super().end_headers()
 
-    def do_OPTIONS(self):
-        self.send_response(200)
+    def send_json(self, code, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(code)
+        self.send_header("Content-type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
+        self.wfile.write(body)
+
+    def host_allowed(self):
+        host = (self.headers.get("Host") or "").strip().lower()
+        return host in ALLOWED_HOSTS
+
+    def request_allowed(self):
+        """Full check for the /api/ routes (the page itself only needs host_allowed)."""
+        if not self.host_allowed():
+            return False
+        origin = self.headers.get("Origin")
+        if origin is not None and origin.strip().lower() not in ALLOWED_ORIGINS:
+            return False
+        fetch_site = self.headers.get("Sec-Fetch-Site")
+        if fetch_site is not None and fetch_site.strip().lower() not in ("same-origin", "none"):
+            return False
+        return True
 
     def do_GET(self):
+        # The page may be opened from anywhere (bookmark, link in the README); the API may not.
+        is_api = self.path.startswith("/api/")
+        if not (self.request_allowed() if is_api else self.host_allowed()):
+            self.send_json(403, {"error": "Forbidden: open the dashboard at http://localhost:%d" % PORT})
+            return
+
         # Serve the HTML frontend
         if self.path == "/" or self.path == "/index.html":
             try:
@@ -82,7 +123,7 @@ class ScraperHandler(http.server.SimpleHTTPRequestHandler):
         if self.path.startswith("/api/status/"):
             parsed = urllib.parse.urlparse(self.path)
             query = urllib.parse.parse_qs(parsed.query)
-            limit = int(query.get("limit", [50])[0])
+            limit = clamp_limit(query.get("limit", [50])[0])
 
             # Extract job_id
             match = re.search(r"^/api/status/([a-zA-Z0-9\-]+)", parsed.path)
@@ -129,12 +170,28 @@ class ScraperHandler(http.server.SimpleHTTPRequestHandler):
                 self.wfile.write(json.dumps({"error": str(e)}).encode())
             return
 
-        # Default static file serving for anything else (js, css, images)
-        super().do_GET()
+        # Nothing else is served. (This used to fall back to static file serving of the
+        # current folder, which exposed .env, result files and .git to the browser.)
+        self.send_json(404, {"error": "Not found"})
 
     def do_POST(self):
+        if not self.request_allowed():
+            self.send_json(403, {"error": "Forbidden: open the dashboard at http://localhost:%d" % PORT})
+            return
+
         if self.path == "/api/scrape":
-            content_length = int(self.headers['Content-Length'])
+            # JSON only: a cross-site HTML form cannot send this content type.
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype != "application/json":
+                self.send_json(415, {"error": "Content-Type must be application/json"})
+                return
+            try:
+                content_length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                content_length = 0
+            if not 0 < content_length <= MAX_BODY_BYTES:
+                self.send_json(400, {"error": "Missing or oversized request body"})
+                return
             post_data = self.rfile.read(content_length)
             
             try:
@@ -202,6 +259,8 @@ class ScraperHandler(http.server.SimpleHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(json.dumps({"error": str(e)}).encode())
             return
+
+        self.send_json(404, {"error": "Not found"})
 
 def run():
     # Make sure we use UTF-8 output encoding

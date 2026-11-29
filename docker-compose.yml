@@ -11,6 +11,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        # Both are optional; set them in .env (see .env.example).
+        SCRAPER_IMAGE: ${SCRAPER_IMAGE:-gosom/google-maps-scraper:latest}
+        PLAYWRIGHT_DOWNLOAD_HOST: ${PLAYWRIGHT_DOWNLOAD_HOST:-}
     container_name: gmaps-scraper
     restart: unless-stopped
     command: ["-web", "-data-folder", "/gmapsdata"]
