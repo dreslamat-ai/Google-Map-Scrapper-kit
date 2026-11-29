@@ -266,6 +266,34 @@
             transform: translateY(0);
         }
 
+        /* Shown under the start button while the scraper container is not answering. */
+        .offline-hint {
+            margin-top: 0.875rem;
+            padding: 0.75rem 0.875rem;
+            border: 1px solid rgba(239, 68, 68, 0.25);
+            border-radius: 0.5rem;
+            background: rgba(239, 68, 68, 0.08);
+            color: var(--text-primary);
+            font-size: 0.825rem;
+            line-height: 1.6;
+        }
+
+        .offline-hint[hidden] {
+            display: none;
+        }
+
+        .offline-hint code {
+            display: block;
+            margin-top: 0.375rem;
+            direction: ltr;
+            unicode-bidi: isolate;
+            text-align: left;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            user-select: all;
+        }
+
         .btn-submit:disabled {
             opacity: 0.5;
             cursor: not-allowed;
@@ -654,6 +682,8 @@
                 'Docker API Connected': 'واجهة Docker متصلة',
                 'Docker API Offline': 'واجهة Docker غير متصلة',
                 'Checking Docker API...': 'جارٍ فحص واجهة Docker...',
+                'The scraper container is not running. Start it from the kit folder with this command; the page reconnects by itself.':
+                    'حاوية المحرك لا تعمل. شغّلها من مجلد الكيت بهذا الأمر، وستعيد الصفحة الاتصال تلقائيًا.',
                 'Scrape Setup': 'إعداد البحث',
                 'Business Niche / Category': 'نوع النشاط / التصنيف',
                 'e.g. dental clinics, gyms, cafes': 'مثال: عيادات أسنان، صالات رياضية، مقاهي',
@@ -922,6 +952,10 @@
                         <i class="fa-solid fa-circle-play"></i>
                         Start Scraping Leads
                     </button>
+                    <div id="scraper-offline-hint" class="offline-hint" role="alert" hidden>
+                        <span>The scraper container is not running. Start it from the kit folder with this command; the page reconnects by itself.</span>
+                        <code>docker compose up -d</code>
+                    </div>
                 </form>
 
                 <!-- Scraper Stepper / Live Status -->
@@ -1030,8 +1064,13 @@
     <script>
         let allLeads = [];
         let pollingInterval = null;
+        let scrapeRunning = false;
 
         function startScrape() {
+            // Nothing to send the job to: the offline hint under the button says how to start it.
+            if (scraperState === 'down') return;
+            scrapeRunning = true;
+
             const niche = document.getElementById('input-niche').value;
             const location = document.getElementById('input-location').value;
             const limit = parseInt(document.getElementById('input-limit').value, 10) || 50;
@@ -1330,7 +1369,8 @@
 
         function resetUISubmitState() {
             const btn = document.getElementById('btn-start');
-            btn.disabled = false;
+            scrapeRunning = false;
+            btn.disabled = scraperState === 'down';   // stays off while the scraper is offline
             btn.innerHTML = '<i class="fa-solid fa-circle-play"></i> Start Scraping Leads';
         }
 
@@ -1394,6 +1434,13 @@
             text.textContent = state === 'up' ? 'Docker API Connected'
                 : state === 'down' ? 'Docker API Offline'
                 : 'Checking Docker API...';
+
+            // Offline: explain how to start the container and block new scrapes. A scrape that is
+            // already running keeps its own (disabled) button state until it finishes or fails.
+            const hint = document.getElementById('scraper-offline-hint');
+            if (hint) hint.hidden = state !== 'down';
+            const btn = document.getElementById('btn-start');
+            if (btn && !scrapeRunning) btn.disabled = state === 'down';
         }
 
         function checkScraperHealth() {
