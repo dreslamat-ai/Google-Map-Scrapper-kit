@@ -22,13 +22,13 @@ UA = "google-maps-scraper-kit/1.0 (+https://github.com/dreslamat-ai/Google-Map-S
 # Store lat/lon search cache
 GEO_CACHE = {}
 
-def req(method, path, body=None):
+def req(method, path, body=None, timeout=30):
     headers = {"Content-Type": "application/json", "User-Agent": UA}
     if KEY:
         headers["X-API-Key"] = KEY
     data = json.dumps(body).encode() if body is not None else None
     r = urllib.request.Request(BASE + path, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(r, timeout=30) as resp:
+    with urllib.request.urlopen(r, timeout=timeout) as resp:
         return resp.status, resp.read()
 
 def geocode(place):
@@ -117,6 +117,16 @@ class ScraperHandler(http.server.BaseHTTPRequestHandler):
                 self.send_response(500)
                 self.end_headers()
                 self.wfile.write(f"Error loading UI: {e}".encode())
+            return
+
+        # Health endpoint for the connection badge: is the scraper container answering?
+        # Short timeout, because this server handles one request at a time.
+        if self.path.split("?", 1)[0] == "/api/health":
+            try:
+                req("GET", "/api/v1/jobs", timeout=3)
+                self.send_json(200, {"scraper": "up"})
+            except Exception as e:
+                self.send_json(200, {"scraper": "down", "error": str(e)})
             return
 
         # Status check endpoint: /api/status/<job_id>?limit=50
