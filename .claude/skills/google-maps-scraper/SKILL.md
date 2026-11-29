@@ -27,7 +27,9 @@ the user to `SETUP.md`.
 
 **Recommended fields:**
 - `depth` (default 10) — how far to scroll → roughly how many listings per keyword. Start at `5`.
-- `lang` `"en"`, `zoom` `15` (city level), `radius` `10000` (meters), `fast_mode` `false`.
+- `lang` `"en"` (use `"ar"` for Arabic results — `scripts/scrape.py` picks it automatically when the keywords
+  are written in Arabic; override with `--lang`), `zoom` `15` (city level), `radius` `10000` (meters),
+  `fast_mode` `false`.
 - **`email` `true` — ON by default in this kit.** Emails are the #1 lead field; the scraper visits each
   business website to find them (a bit slower). Only set `false` for a deliberately fast, no-email run.
 

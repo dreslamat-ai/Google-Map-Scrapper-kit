@@ -185,3 +185,23 @@ The full rules live in the skill, but the essentials:
 - For big jobs, add **proxies** (the scraper has built-in rotation) to avoid IP blocks.
 - Scraped **phones/emails are personal data** — comply with GDPR/CCPA/CAN-SPAM, and respect Google's ToS.
 - Never commit result files (they're git-ignored for you).
+
+---
+
+## 8. Arabic and other non-English searches
+
+- **Language is automatic.** Write the search in Arabic and the job asks Google Maps for Arabic results
+  (`lang: "ar"`); otherwise it asks for English. Force one with `--lang ar` / `--lang en` on
+  `scripts/scrape.py`, or set `SCRAPER_LANG` in the environment (also read by `easy_scrape.py` and the dashboard).
+  ```bash
+  python3 scripts/scrape.py "مطاعم في الرياض" --city "الرياض" --depth 5
+  python3 scripts/scrape.py --keywords-file examples/queries.example.ar.txt --city "الرياض"
+  python3 scripts/easy_scrape.py "عيادات أسنان" "القاهرة" 20
+  ```
+- **CSV files open correctly in Excel.** They are saved as UTF-8 with a BOM, so Arabic names are readable
+  without the import wizard. Keyword files are read as UTF-8 on every OS (a BOM from Notepad is fine).
+- **Formula-safe CSVs.** A scraped value that a spreadsheet would run as a formula (starts with `=`, `+`, `-`
+  or `@`) is saved with a leading apostrophe. Phone numbers such as `+966 11 000 0000` are left unchanged.
+  Use `--json` if you need the exact raw values.
+- `scripts/scrape.sh` keeps Arabic keywords in the output file name, but still requests English results —
+  use `scripts/scrape.py` when you want Arabic ones.
