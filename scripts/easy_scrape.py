@@ -20,7 +20,7 @@ import urllib.error
 
 BASE = os.environ.get("SCRAPER_BASE_URL", "http://localhost:8080")
 KEY = os.environ.get("SCRAPER_API_KEY", "")
-UA = "google-maps-scraper-kit/1.0 (https://github.com/Mahanaicoach/google-maps-scraper-kit)"
+UA = "google-maps-scraper-kit/1.0 (+https://github.com/dreslamat-ai/Google-Map-Scrapper-kit)"
 LEAD_FIELDS = ["title", "phone", "emails", "website", "category", "address", "review_rating", "review_count"]
 
 
